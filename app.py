@@ -83,6 +83,8 @@ src="https://www.facebook.com/tr?id=1540922317855242&ev=PageView&noscript=1"
 <body>
   <div class="card">
     <div class="badge">Official Telegram Channel</div>
+    <img src="https://i.ibb.co/JR7nC1wn/IMG-20261128-WA0067.jpg" alt="Profile Photo" style="width: 96px; height: 96px; border-radius: 50%; object-fit: cover; margin: 0 auto 16px; display: block; border: 2px solid #24A1DE;" />
+
     <h1>दैनिक अपडेट्स और मार्केट एनालिसिस</h1>
     <p>नीचे दिए गए बटन पर क्लिक करें। आपका पर्सनल जॉइन लिंक तुरंत तैयार होकर खुल जाएगा।</p>
     <a href="/join" class="btn">Subscribe to Channel</a>
