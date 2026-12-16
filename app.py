@@ -1,14 +1,10 @@
 import re
-import time
-import requests
 from flask import Flask, jsonify, render_template_string
 
 app = Flask(__name__)
 
-BOT_TOKEN = "8610141860:AAHCySY_1nlk7nHNUvBhKqrTbufskdIVyHg"
-CHANNEL_ID = -1002819154198
-EXPIRE_MINUTES = 1
-FALLBACK_LINK = "https://t.me/+7e5Q8udhisQ2OGM9"
+# यहाँ अपना स्थायी टेलीग्राम चैनल लिंक डालें
+CHANNEL_LINK = "https://t.me/+7e5Q8udhisQ2OGM9"
 
 
 def to_tg_deep_link(invite_link: str) -> str:
@@ -31,31 +27,11 @@ def to_tg_deep_link(invite_link: str) -> str:
     return invite_link
 
 
-def create_invite_payload() -> dict:
-    expire_time = int(time.time()) + (EXPIRE_MINUTES * 60)
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/createChatInviteLink"
-    payload = {
-        "chat_id": CHANNEL_ID,
-        "name": f"web_{int(time.time()) % 100000}",
-        "expire_date": expire_time,
-        "creates_join_request": True,
-    }
-    try:
-        res = requests.post(url, json=payload, timeout=8).json()
-        if res.get("ok") and res.get("result", {}).get("invite_link"):
-            web_link = res["result"]["invite_link"]
-            return {
-                "ok": True,
-                "web_link": web_link,
-                "tg_link": to_tg_deep_link(web_link),
-            }
-    except Exception:
-        pass
-
+def get_static_invite_payload() -> dict:
     return {
-        "ok": False,
-        "web_link": FALLBACK_LINK,
-        "tg_link": to_tg_deep_link(FALLBACK_LINK),
+        "ok": True,
+        "web_link": CHANNEL_LINK,
+        "tg_link": to_tg_deep_link(CHANNEL_LINK),
     }
 
 
@@ -130,8 +106,6 @@ HTML_PAGE = """
       padding: 16px;
       border-radius: 12px;
     }
-    .btn:disabled { opacity: 0.7; cursor: wait; }
-    .note { margin-top: 14px; font-size: 12px; color: #94a3b8; }
 
     /* Bottom Sheet Modal */
     .backdrop {
@@ -159,17 +133,12 @@ HTML_PAGE = """
       from { transform: translateY(100%); }
       to { transform: translateY(0); }
     }
-    .sheet-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 6px;
-    }
     .sheet-title {
       font-size: 18px;
       font-weight: 700;
       color: #0f172a;
-      margin: 0 auto;
+      text-align: center;
+      margin-bottom: 6px;
     }
     .close-btn {
       position: absolute;
@@ -231,9 +200,8 @@ HTML_PAGE = """
     <img src="https://i.ibb.co/JR7nC1wn/IMG-20261128-WA0067.jpg" alt="Profile Photo" style="width: 96px; height: 96px; border-radius: 50%; object-fit: cover; margin: 0 auto 16px; display: block; border: 2px solid #24A1DE;" />
 
     <h1>दैनिक अपडेट्स और मार्केट एनालिसिस</h1>
-    <p>नीचे दिए गए बटन पर क्लिक करें। आपका पर्सनल जॉइन लिंक तुरंत तैयार होकर खुल जाएगा।</p>
+    <p>नीचे दिए गए बटन पर क्लिक करें और सीधे हमारे आधिकारिक टेलीग्राम चैनल से जुड़ें।</p>
     <button id="subscribeBtn" type="button" class="btn">Subscribe to Channel</button>
-    <div class="note">सुरक्षा के लिए प्रत्येक लिंक 1 मिनट के लिए मान्य है</div>
   </div>
 
   <!-- Bottom Sheet -->
@@ -243,30 +211,24 @@ HTML_PAGE = """
       <div class="sheet-title">Telegram didn't open?</div>
       <div class="sheet-sub">Tap a button below to join the channel:</div>
 
-      <a id="openTgBtn" href="#" class="sheet-btn btn-tg">Open Telegram App</a>
-      <a id="openBrowserBtn" href="#" target="_blank" rel="noopener noreferrer" class="sheet-btn btn-browser">Open in Web Browser</a>
+      <a id="openTgBtn" href="{{ tg_link }}" class="sheet-btn btn-tg">Open Telegram App</a>
+      <a id="openBrowserBtn" href="{{ web_link }}" target="_blank" rel="noopener noreferrer" class="sheet-btn btn-browser">Open in Web Browser</a>
       <button id="copyLinkBtn" type="button" class="sheet-btn btn-copy">Copy Invite Link</button>
       <div id="copyStatus" class="toast"></div>
     </div>
   </div>
 
   <script>
+    const WEB_LINK = {{ web_link | tojson }};
+    const TG_LINK = {{ tg_link | tojson }};
+
     const subscribeBtn = document.getElementById("subscribeBtn");
     const backdrop = document.getElementById("sheetBackdrop");
     const closeSheet = document.getElementById("closeSheet");
-    const openTgBtn = document.getElementById("openTgBtn");
-    const openBrowserBtn = document.getElementById("openBrowserBtn");
     const copyLinkBtn = document.getElementById("copyLinkBtn");
     const copyStatus = document.getElementById("copyStatus");
 
-    let currentWebLink = "";
-    let currentTgLink = "";
-
-    function openModal(webLink, tgLink) {
-      currentWebLink = webLink;
-      currentTgLink = tgLink;
-      openTgBtn.href = tgLink;
-      openBrowserBtn.href = webLink;
+    function openModal() {
       copyStatus.textContent = "";
       backdrop.classList.add("show");
     }
@@ -280,43 +242,23 @@ HTML_PAGE = """
       if (e.target === backdrop) closeModal();
     });
 
-    subscribeBtn.addEventListener("click", async () => {
-      subscribeBtn.disabled = true;
-      const originalText = subscribeBtn.textContent;
-      subscribeBtn.textContent = "Generating Link...";
-      copyStatus.textContent = "";
-
+    subscribeBtn.addEventListener("click", () => {
       if (typeof fbq === "function") {
         fbq("track", "Lead");
       }
 
-      try {
-        const res = await fetch("/api/invite", { cache: "no-store" });
-        const data = await res.json();
-        const webLink = data.web_link || "https://t.me/+7e5Q8udhisQ2OGM9";
-        const tgLink = data.tg_link || webLink;
-
-        openModal(webLink, tgLink);
-
-        // सीधे Telegram ऐप खोलने का प्रयास (यदि इन-ऐप ब्राउज़र अनुमति दे)
-        window.location.href = tgLink;
-      } catch (err) {
-        const fallback = "https://t.me/+7e5Q8udhisQ2OGM9";
-        openModal(fallback, fallback);
-      } finally {
-        subscribeBtn.disabled = false;
-        subscribeBtn.textContent = originalText;
-      }
+      openModal();
+      // सीधे Telegram ऐप खोलने का प्रयास
+      window.location.href = TG_LINK;
     });
 
     copyLinkBtn.addEventListener("click", async () => {
-      if (!currentWebLink) return;
       try {
-        await navigator.clipboard.writeText(currentWebLink);
+        await navigator.clipboard.writeText(WEB_LINK);
         copyStatus.textContent = "Invite link copied!";
       } catch (_) {
         const tempInput = document.createElement("input");
-        tempInput.value = currentWebLink;
+        tempInput.value = WEB_LINK;
         document.body.appendChild(tempInput);
         tempInput.select();
         document.execCommand("copy");
@@ -332,18 +274,23 @@ HTML_PAGE = """
 
 @app.route("/")
 def home():
-    return render_template_string(HTML_PAGE)
+    data = get_static_invite_payload()
+    return render_template_string(
+        HTML_PAGE,
+        web_link=data["web_link"],
+        tg_link=data["tg_link"],
+    )
 
 
 @app.route("/api/invite")
 def api_invite():
-    return jsonify(create_invite_payload())
+    return jsonify(get_static_invite_payload())
 
 
 # यदि कोई सीधे /join पर हिट करे तो भी काम करेगा
 @app.route("/join")
-def generate_and_redirect():
-    data = create_invite_payload()
+def redirect_to_channel():
+    data = get_static_invite_payload()
     return render_template_string(
         """
         <!DOCTYPE html>
